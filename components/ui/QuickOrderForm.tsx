@@ -20,12 +20,35 @@ interface ReturnedItem {
   createdAt: string
 }
 
+// A new order that starts filled in (e.g. from the Daraz Inbox); everything can still be changed
+export interface OrderPrefill {
+  customerName: string
+  customerPhone: string
+  city: string
+  address: string
+  externalOrderId: string
+  orderDate: string // ISO
+  orderSourceId: string | null
+  paymentSourceId: string | null
+  items: {
+    productName: string
+    quantity: number
+    soldPrice: number
+    costPrice?: number | null
+    categoryId?: string | null
+    supplierId?: string | null
+    darazSku?: string // remembered after saving, so the next order of this SKU comes pre-filled
+  }[]
+}
+
 interface QuickOrderFormProps {
   isOpen: boolean
   onClose: () => void
   onSuccess: () => void
   // When set, the form edits this saved order (its products) instead of creating a new one
   editItems?: Sale[] | null
+  // New order: start with these values
+  prefill?: OrderPrefill | null
 }
 
 const RETURNED_SOURCE = '__returned__'
@@ -51,6 +74,7 @@ interface ItemDraft {
   costPrice: string
   soldPrice: string
   supplierPaid: boolean
+  darazSku?: string // added from the Daraz Inbox
 }
 
 const newItem = (): ItemDraft => ({
@@ -91,7 +115,7 @@ const inputClass =
   'w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 transition'
 const labelClass = 'block text-xs font-semibold text-slate-700 mb-1'
 
-export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems }: QuickOrderFormProps) {
+export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems, prefill }: QuickOrderFormProps) {
   const isEdit = Boolean(editItems && editItems.length)
   const lead = isEdit ? editItems![0] : null
   // Returned order: money is settled, only names / categories / customer / sources can change
@@ -161,6 +185,39 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems }
     setDcPaidById(receivedById)
   }, [isEdit, receivedById]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // New order with a prefill (Daraz Inbox → Add)
+  useEffect(() => {
+    if (!isOpen || !prefill || (editItems && editItems.length)) return
+    setForm({
+      ...emptyForm,
+      customerName: prefill.customerName,
+      customerPhone: prefill.customerPhone,
+      city: prefill.city === 'General' ? '' : prefill.city,
+      address: prefill.address,
+      externalOrderId: prefill.externalOrderId,
+      orderDate: toLocalInput(new Date(prefill.orderDate)),
+    })
+    setItems(
+      prefill.items.length
+        ? prefill.items.map((it) => ({
+            ...newItem(),
+            productName: it.productName,
+            quantity: String(it.quantity || 1),
+            soldPrice: String(it.soldPrice ?? ''),
+            costPrice: it.costPrice != null ? String(it.costPrice) : '',
+            categoryId: it.categoryId || '',
+            source: it.supplierId || '',
+            darazSku: it.darazSku,
+          }))
+        : [newItem()]
+    )
+    setOrderSourceId(prefill.orderSourceId || '')
+    setPaymentSourceId(prefill.paymentSourceId || '')
+    setShowOrderIdField(true)
+    setPhotos([])
+    setError(null)
+  }, [isOpen, prefill]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Edit mode: fill the form from the saved order
   useEffect(() => {
     if (!isOpen || !editItems || editItems.length === 0) return
@@ -225,6 +282,8 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems }
       // photos uploaded during this edit but not saved: remove them from storage
       photos.filter((p) => !p.id).forEach((p) => discardOrderPhoto(p.publicId))
       resetForm() // a later "New Order" starts empty
+    } else if (prefill) {
+      resetForm() // closed a Daraz order without saving: a later "New Order" starts empty
     }
     onClose()
   }
@@ -574,6 +633,26 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems }
       if (!res.ok) {
         const errData = await res.json()
         throw new Error(errData.error || (isEdit ? 'Failed to save changes' : 'Failed to create order'))
+      }
+
+      // Added from the Daraz Inbox: remember what each Daraz SKU is, for the next order of it
+      const darazLinks = isEdit
+        ? []
+        : items
+            .filter((it) => it.darazSku && it.productName.trim())
+            .map((it) => ({
+              sku: it.darazSku,
+              productName: it.productName.trim(),
+              categoryId: it.categoryId || null,
+              supplierId: it.source && ![OTHER_SOURCE, RETURNED_SOURCE, INVENTORY_SOURCE].includes(it.source) ? it.source : null,
+              costPrice: it.costPrice,
+            }))
+      if (darazLinks.length) {
+        fetch('/api/daraz/sku-links', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ links: darazLinks }),
+        }).catch(console.error)
       }
 
       onSuccess()

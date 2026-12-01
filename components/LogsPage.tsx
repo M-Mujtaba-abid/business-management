@@ -50,6 +50,7 @@ const SOURCE_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Everyone' },
   { value: 'USER', label: 'Team (by hand)' },
   { value: 'LEOPARDS', label: 'Leopards' },
+  { value: 'DARAZ', label: 'Daraz' },
   { value: 'WHATSAPP', label: 'WhatsApp' },
   { value: 'CUSTOMER', label: 'Customer' },
   { value: 'SYSTEM', label: 'System' },

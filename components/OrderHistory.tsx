@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, History, User, Truck, MessageCircle, UserRound, Cpu, ChevronDown, Loader2 } from 'lucide-react'
+import { X, History, User, Truck, MessageCircle, UserRound, Cpu, ShoppingBag, ChevronDown, Loader2 } from 'lucide-react'
 
 // Order history: everything that happened to one order (by hand or automatically), as a timeline.
 
@@ -10,7 +10,7 @@ export interface OrderLogLine {
   id: string
   action: string
   message: string
-  source: 'USER' | 'LEOPARDS' | 'WHATSAPP' | 'CUSTOMER' | 'SYSTEM'
+  source: 'USER' | 'LEOPARDS' | 'WHATSAPP' | 'CUSTOMER' | 'SYSTEM' | 'DARAZ'
   actor: string | null
   details: Record<string, any> | null
   createdAt: string
@@ -22,6 +22,7 @@ export const SOURCE_STYLE: Record<OrderLogLine['source'], { icon: React.ElementT
   WHATSAPP: { icon: MessageCircle, tone: 'bg-emerald-100 text-emerald-700 border-emerald-200', label: 'WhatsApp' },
   CUSTOMER: { icon: UserRound, tone: 'bg-sky-100 text-sky-700 border-sky-200', label: 'Customer' },
   SYSTEM: { icon: Cpu, tone: 'bg-slate-100 text-slate-600 border-slate-200', label: 'System' },
+  DARAZ: { icon: ShoppingBag, tone: 'bg-orange-100 text-orange-700 border-orange-200', label: 'Daraz' },
 }
 
 const dayLabel = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })

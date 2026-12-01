@@ -13,6 +13,7 @@ import CourierBadge, { CourierCell } from './ui/CourierBadge'
 import { BillButton } from './BillDialog'
 import ReviewFollowUp, { ReviewStatus, REVIEW_STEPS } from './ui/ReviewFollowUp'
 import CheckLeopardsButton from './ui/CheckLeopardsButton'
+import { DarazMoneyButton, DarazMoney, verifyDaraz } from './ui/DarazMoney'
 import { OrderHistoryButton } from './OrderHistory'
 import { LeopardsMoneyButton, CourierMoney } from './ui/LeopardsMoney'
 import { groupSales, groupAsSale, OrderGroup } from '@/lib/parcels'
@@ -81,6 +82,9 @@ export interface Sale {
   courierPayment?: string | null
   courierMoney?: CourierMoney | null
   courierMoneyAt?: string | null
+  // Daraz Finance: fee lines + payout for this order (shown; Verify applies it)
+  darazMoney?: DarazMoney | null
+  darazMoneyAt?: string | null
   courierBookedAt?: string | null // booked with Leopards from the app
   hasLeopardsSlip?: boolean // its label can be printed (/api/sales/[id]/leopards/slip)
 }
@@ -150,6 +154,8 @@ interface OrderListProps {
   hasMore?: boolean
   isLoadingMore?: boolean
   onLoadMore?: () => void
+  // more buttons for the top bar (e.g. the Daraz Inbox)
+  extraActions?: React.ReactNode
   isLoading?: boolean
   searchQuery: string
   setSearchQuery: (q: string) => void
@@ -362,6 +368,7 @@ export default function OrderList({
   hasMore = false,
   isLoadingMore = false,
   onLoadMore,
+  extraActions,
   isLoading,
   searchQuery,
   setSearchQuery,
@@ -496,6 +503,28 @@ export default function OrderList({
     <Hl text={g.items.length === 1 ? g.lead.productName : g.items.map((i) => i.productName).join(', ')} q={searchQuery} />
   )
 
+  // Daraz payout chip for an order that has Daraz Finance data
+  const darazChip = (g: OrderGroup) => {
+    const m = g.items.find((s) => s.darazMoney)?.darazMoney
+    if (!m) return null
+    return (
+      <div onClick={(e) => e.stopPropagation()}>
+        <DarazMoneyButton
+          money={m}
+          checkedAt={g.items.find((s) => s.darazMoneyAt)?.darazMoneyAt}
+          saleIds={g.ids}
+          orderNo={g.lead.orderNo}
+          orderStatus={g.lead.status}
+          received={g.items.reduce((a, s) => a + (s.receivedAmount ?? s.soldPrice * s.quantity), 0)}
+          paymentReceived={g.items.every((s) => s.paymentStatus === 'RECEIVED')}
+          onChanged={onChanged}
+        />
+      </div>
+    )
+  }
+  // Selected orders that have Daraz money (bulk Verify)
+  const selectedDarazIds = sales.filter((s) => selectedIds.includes(s.id) && s.darazMoney).map((s) => s.id)
+
   const runBulk = async (action: () => Promise<void>) => {
     setIsBulkUpdating(true)
     try {
@@ -626,6 +655,7 @@ export default function OrderList({
               )}
               <ChevronDown className={`h-3.5 w-3.5 transition ${showFilters ? 'rotate-180' : ''}`} />
             </button>
+            {extraActions}
             <CheckLeopardsButton onChanged={onChanged} />
           </div>
         </div>
@@ -787,6 +817,20 @@ export default function OrderList({
             >
               {isBulkUpdating ? 'Updating...' : 'Supplier Paid'}
             </button>
+            {selectedDarazIds.length > 0 && (
+              <button
+                onClick={() =>
+                  runBulk(async () => {
+                    if (await verifyDaraz(selectedDarazIds)) onChanged?.()
+                  })
+                }
+                disabled={isBulkUpdating}
+                title="Daraz payout → received amount + profit (and received, when Daraz has paid)"
+                className="px-3 py-2 sm:py-1 rounded-lg bg-orange-500 text-white font-bold disabled:opacity-50 hover:bg-orange-600 transition shadow-sm"
+              >
+                {isBulkUpdating ? 'Updating...' : 'Verify Daraz'}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -957,6 +1001,7 @@ export default function OrderList({
                           {sale.receivedBy?.name ? ` → ${sale.receivedBy.name}` : ''}
                         </div>
                         <PaymentBadge status={sale.paymentStatus} onClick={() => togglePayment(g)} />
+                          {darazChip(g)}
                       </div>
                       <div className="space-y-1 min-w-0">
                         <div className="text-[10px] text-slate-400 uppercase font-medium tracking-wide truncate">{g.supplierNames.join(', ') || 'Supplier'}</div>
@@ -1232,6 +1277,7 @@ export default function OrderList({
                             {sale.receivedBy?.name && <span className="text-slate-400"> → <b className="text-slate-600">{sale.receivedBy.name}</b></span>}
                           </div>
                           <PaymentBadge status={sale.paymentStatus} onClick={() => togglePayment(g)} />
+                          {darazChip(g)}
                           {compact && <div className="mt-2 border-t border-slate-200/70 pt-1.5">{supplierCell}</div>}
                         </td>
 

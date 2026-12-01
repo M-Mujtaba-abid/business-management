@@ -11,7 +11,8 @@ import NewDispatchWizard from '@/components/ui/NewDispatchWizard'
 import RestockWizard from '@/components/ui/RestockWizard'
 import InventoryTab from '@/components/InventoryTab'
 */
-import QuickOrderForm from '@/components/ui/QuickOrderForm'
+import QuickOrderForm, { OrderPrefill } from '@/components/ui/QuickOrderForm'
+import DarazInboxButton from '@/components/DarazInbox'
 import InventoryPage from '@/components/InventoryPage'
 import InventoryMoneyTab from '@/components/InventoryMoneyTab'
 import CapitalTab from '@/components/CapitalTab'
@@ -26,6 +27,7 @@ import ExpensesTab from '@/components/ExpensesTab'
 import CityRatesTab from '@/components/CityRatesTab'
 import WhatsAppPage from '@/components/WhatsAppPage'
 import WhatsAppSwitches from '@/components/WhatsAppSwitches'
+import DarazSettings from '@/components/DarazSettings'
 import UsersSettings from '@/components/UsersSettings'
 import LogsPage from '@/components/LogsPage'
 import NeedsAttention from '@/components/NeedsAttention'
@@ -110,6 +112,8 @@ export default function Home() {
   const [receiveModal, setReceiveModal] = useState<{ sale: Sale; mode: 'receive' | 'edit' } | null>(null)
   // Products of the order being edited (null = form is for a new order)
   const [editOrderItems, setEditOrderItems] = useState<Sale[] | null>(null)
+  // Daraz Inbox → Add: the order form opens filled in with the Daraz order
+  const [darazPrefill, setDarazPrefill] = useState<OrderPrefill | null>(null)
 
   // Fetch KPI Stats
   const fetchStats = useCallback(async () => {
@@ -499,6 +503,7 @@ export default function Home() {
           hasMore={salesHasMore}
           isLoadingMore={isLoadingMore}
           onLoadMore={loadOlderSales}
+          extraActions={<DarazInboxButton onAdd={setDarazPrefill} refreshKey={refreshKey} />}
           isLoading={isSalesLoading}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -584,6 +589,7 @@ export default function Home() {
         <div key={refreshKey} className="space-y-6">
           <UsersSettings />
           <DailyReportSettings />
+          <DarazSettings />
           <WhatsAppSwitches />
           <CityRatesTab />
         </div>
@@ -607,11 +613,13 @@ export default function Home() {
 
       {/* Guided Step-by-Step Wizards & Modals */}
       <QuickOrderForm
-        isOpen={isNewDispatchOpen || Boolean(editOrderItems)}
+        isOpen={isNewDispatchOpen || Boolean(editOrderItems) || Boolean(darazPrefill)}
         editItems={editOrderItems}
+        prefill={darazPrefill}
         onClose={() => {
           setIsNewDispatchOpen(false)
           setEditOrderItems(null)
+          setDarazPrefill(null)
         }}
         onSuccess={() => {
           toast.success(editOrderItems ? 'Changes saved!' : 'Order saved!')

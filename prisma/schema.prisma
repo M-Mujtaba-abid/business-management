@@ -50,6 +50,7 @@ enum LogSource {
   WHATSAPP  // WhatsApp service (message sent / failed)
   CUSTOMER  // the customer (WhatsApp reply / vote)
   SYSTEM    // the app itself (automatic rules, history filled in from older records)
+  DARAZ     // Daraz Open API (order status from Daraz)
 }
 
 // Asking a delivered order's customer for a review (call them, then note what happened)
@@ -404,6 +405,10 @@ model Sale {
   courierMoneyAt         DateTime?
   // Leopards invoice that pays this order's COD (null = not paid in an invoice yet)
   courierInvoiceNo       String?
+  // Daraz finance for this order (from the Daraz Finance API): fee lines, payout, paid or not. Shown only;
+  // the Verify button copies the payout into receivedAmount / profit
+  darazMoney             Json?
+  darazMoneyAt           DateTime?
   // true = receivedAmount / return loss are kept in step with Leopards automatically
   // (COD − tax − charges); false once someone types the amount by hand
   courierMoneyAuto       Boolean     @default(false)
@@ -696,4 +701,39 @@ model SupplierAdvance {
 
   @@index([supplierId])
   @@index([personId, date])
+}
+
+// Daraz Inbox: orders pulled from the Daraz Open API. They become real orders only when someone presses Add
+// (the saved order carries the Daraz order ID in Sale.externalOrderId).
+model DarazOrder {
+  id             String    @id @default(cuid())
+  darazOrderId   String    @unique
+  status         String    // Daraz status: pending, packed, ready_to_ship, shipped, delivered, returned, canceled, failed...
+  orderedAt      DateTime
+  darazUpdatedAt DateTime?
+  customerName   String
+  phone          String?
+  address        String
+  city           String
+  items          Json      // [{ itemId, name, sku, variation, price, paid, image, status }]
+  total          Float     // what the customer paid for the items
+  shippingFee    Float     @default(0)
+  paymentMethod  String?
+  raw            Json?     // the order as Daraz sent it
+  ignored        Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([orderedAt])
+}
+
+// What a Daraz listing (SKU) is in our app: filled in the first time an order with it is added,
+// so the next order of the same SKU comes pre-filled (name, category, supplier, cost)
+model DarazSkuLink {
+  sku         String   @id
+  productName String
+  categoryId  String?
+  supplierId  String?
+  costPrice   Float
+  updatedAt   DateTime @updatedAt
 }

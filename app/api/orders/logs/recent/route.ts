@@ -5,7 +5,7 @@ import prisma from '@/lib/prisma'
 export const dynamic = 'force-dynamic'
 
 const PAGE = 50
-const SOURCES = ['USER', 'LEOPARDS', 'WHATSAPP', 'CUSTOMER', 'SYSTEM']
+const SOURCES = ['USER', 'LEOPARDS', 'WHATSAPP', 'CUSTOMER', 'SYSTEM', 'DARAZ']
 
 // Logs page: one line per order, newest activity first.
 // GET ?search=…&source=USER|LEOPARDS|…&page=0

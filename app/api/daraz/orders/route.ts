@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { darazEnabled, loadToken } from '@/lib/daraz'
 import { lastDarazSync, darazStatusWord, DarazLine } from '@/lib/darazSync'
+import { reasonFromItems, returnSummary, ReturnInfo } from '@/lib/darazReturns'
 
 export const dynamic = 'force-dynamic'
 
 const CLOSED = ['canceled', 'cancelled', 'unpaid']
+// came back / could not be delivered
+const RETURN_STATUSES = ['returned', 'shipped_back', 'shipped_back_success', 'failed', 'failed_delivery']
 
-// Daraz Inbox list. view = new (default: not added, not ignored, not cancelled) | added | ignored | all
+// Daraz Inbox list. view = new (default: not added, not ignored, not cancelled) | added | ignored | returns | all
 export async function GET(request: NextRequest) {
   const view = request.nextUrl.searchParams.get('view') || 'new'
   const since = new Date(Date.now() - 90 * 86400_000)
@@ -31,8 +34,18 @@ export async function GET(request: NextRequest) {
       shippingFee: true,
       paymentMethod: true,
       ignored: true,
+      returnInfo: true,
+      labelSavedAt: true,
     },
   })
+
+  // Returns: the reason from the return request, or the one Daraz put on the items
+  const returnRows = rows.filter((r) => RETURN_STATUSES.includes(r.status))
+  const rawOf = returnRows.length
+    ? new Map(
+        (await prisma.darazOrder.findMany({ where: { id: { in: returnRows.map((r) => r.id) } }, select: { id: true, raw: true } })).map((r) => [r.id, r.raw])
+      )
+    : new Map<string, unknown>()
 
   // Which of them are already in our order list (by Daraz order ID)
   const ids = rows.map((r) => r.darazOrderId)
@@ -50,6 +63,9 @@ export async function GET(request: NextRequest) {
   const list = rows.map((r) => ({
     ...r,
     statusWord: darazStatusWord(r.status),
+    returnReasons: RETURN_STATUSES.includes(r.status)
+      ? ((r.returnInfo as unknown as ReturnInfo | null) || reasonFromItems((rawOf.get(r.id) as any)?.items ? rawOf.get(r.id) : null))?.lines || []
+      : [],
     added: addedAs.has(r.darazOrderId),
     addedOrderNo: addedAs.get(r.darazOrderId) ?? null,
   }))
@@ -58,6 +74,7 @@ export async function GET(request: NextRequest) {
     new: list.filter(isNew).length,
     added: list.filter((o) => o.added).length,
     ignored: list.filter((o) => !o.added && o.ignored).length,
+    returns: list.filter((o) => RETURN_STATUSES.includes(o.status)).length,
     all: list.length,
   }
   const shown =
@@ -65,6 +82,8 @@ export async function GET(request: NextRequest) {
       ? list.filter((o) => o.added)
       : view === 'ignored'
         ? list.filter((o) => !o.added && o.ignored)
+        : view === 'returns'
+          ? list.filter((o) => RETURN_STATUSES.includes(o.status))
         : view === 'all'
           ? list
           : list.filter(isNew)
@@ -83,5 +102,10 @@ export async function GET(request: NextRequest) {
     orders: shown,
     links: linkBySku,
     sourceIds: { orderSourceId: orderSource?.id || null, paymentSourceId: paymentSource?.id || null },
+    // Returns view: reasons and products counted
+    returnSummary:
+      view === 'returns'
+        ? returnSummary(returnRows.map((r) => ({ items: r.items, returnInfo: r.returnInfo, raw: rawOf.get(r.id) })))
+        : null,
   })
 }

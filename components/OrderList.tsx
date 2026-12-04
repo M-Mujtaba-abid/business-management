@@ -515,7 +515,11 @@ export default function OrderList({
           saleIds={g.ids}
           orderNo={g.lead.orderNo}
           orderStatus={g.lead.status}
-          received={g.items.reduce((a, s) => a + (s.receivedAmount ?? s.soldPrice * s.quantity), 0)}
+          received={
+            g.lead.status === 'RETURNED'
+              ? -g.items.reduce((a, s) => a + (s.returnLoss || 0), 0)
+              : g.items.reduce((a, s) => a + (s.receivedAmount ?? s.soldPrice * s.quantity), 0)
+          }
           paymentReceived={g.items.every((s) => s.paymentStatus === 'RECEIVED')}
           onChanged={onChanged}
         />

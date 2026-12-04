@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ShoppingBag, RefreshCw, X, Plus, EyeOff, Eye, MapPin, Phone, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { ShoppingBag, RefreshCw, X, Plus, EyeOff, Eye, MapPin, Phone, CheckCircle2, AlertTriangle, FileText, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { OrderPrefill } from './ui/QuickOrderForm'
 
@@ -34,6 +34,8 @@ interface InboxOrder {
   ignored: boolean
   added: boolean
   addedOrderNo: number | null
+  labelSavedAt: string | null
+  returnReasons: { sku: string | null; name: string | null; reason: string; status: string | null }[]
 }
 
 interface SkuLink {
@@ -48,13 +50,14 @@ interface InboxData {
   configured: boolean
   connected: boolean
   lastSync: string | null
-  counts: { new: number; added: number; ignored: number; all: number }
+  counts: { new: number; added: number; ignored: number; returns: number; all: number }
   orders: InboxOrder[]
   links: Record<string, SkuLink>
   sourceIds: { orderSourceId: string | null; paymentSourceId: string | null }
+  returnSummary: { reasons: { reason: string; count: number }[]; products: { sku: string; name: string; count: number }[] } | null
 }
 
-type View = 'new' | 'added' | 'ignored' | 'all'
+type View = 'new' | 'added' | 'ignored' | 'returns' | 'all'
 
 const rs = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`
 const when = (iso: string) =>
@@ -181,12 +184,29 @@ function DarazInbox({ onClose, onAdd }: { onClose: () => void; onAdd: (prefill: 
       toast.success(
         `Daraz: ${d.created} new, ${d.updated} updated${d.moved ? `, ${d.moved} order${d.moved > 1 ? 's' : ''} moved along` : ''}`
       )
+      if (d.labels?.saved) toast.success(`${d.labels.saved} shipping label${d.labels.saved > 1 ? 's' : ''} saved to order photos`)
       if (d.errors?.length) toast.error(`${d.errors.length} problem(s): ${d.errors[0]}`)
       await load(view)
     } catch (e: any) {
       toast.error(e.message)
     } finally {
       setSyncing(false)
+    }
+  }
+
+  const [labelBusy, setLabelBusy] = useState<string | null>(null)
+  const saveLabel = async (o: InboxOrder) => {
+    setLabelBusy(o.id)
+    try {
+      const r = await fetch(`/api/daraz/orders/${o.id}/label`, { method: 'POST' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || d.message || 'Could not get the label')
+      toast.success(d.message)
+      load(view)
+    } catch (e: any) {
+      toast.error(e.message)
+    } finally {
+      setLabelBusy(null)
     }
   }
 
@@ -205,6 +225,7 @@ function DarazInbox({ onClose, onAdd }: { onClose: () => void; onAdd: (prefill: 
     { v: 'new', label: 'New' },
     { v: 'added', label: 'Added' },
     { v: 'ignored', label: 'Ignored' },
+    { v: 'returns', label: 'Returns' },
     { v: 'all', label: 'All' },
   ]
 
@@ -269,6 +290,28 @@ function DarazInbox({ onClose, onAdd }: { onClose: () => void; onAdd: (prefill: 
             </div>
           )}
           {loading && !data && <div className="text-xs text-slate-400">Loading…</div>}
+          {view === 'returns' && data?.returnSummary && data.orders.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border border-rose-200 bg-white p-3">
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-rose-700">Why they came back</div>
+                {data.returnSummary.reasons.map((r) => (
+                  <div key={r.reason} className="flex justify-between gap-2 text-xs text-slate-700">
+                    <span className="min-w-0 truncate" title={r.reason}>{r.reason}</span>
+                    <b className="shrink-0 font-mono">{r.count}</b>
+                  </div>
+                ))}
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">Products returned</div>
+                {data.returnSummary.products.slice(0, 8).map((p) => (
+                  <div key={p.sku} className="flex justify-between gap-2 text-xs text-slate-700">
+                    <span className="min-w-0 truncate" title={p.name}>{p.name}</span>
+                    <b className="shrink-0 font-mono">{p.count}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {data && !data.orders.length && (
             <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
               {view === 'new' ? 'No new Daraz orders. Press Sync Daraz to check.' : 'Nothing here.'}
@@ -315,6 +358,20 @@ function DarazInbox({ onClose, onAdd }: { onClose: () => void; onAdd: (prefill: 
                 })}
               </div>
 
+              {o.returnReasons.length > 0 && (
+                <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-800">
+                  <span className="flex items-center gap-1 font-bold">
+                    <Undo2 className="h-3.5 w-3.5" /> Return reason
+                  </span>
+                  {o.returnReasons.map((r, i) => (
+                    <div key={i}>
+                      {r.reason}
+                      {r.status ? <span className="text-rose-500"> · {r.status}</span> : null}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
                 <span className="flex min-w-0 items-center gap-1">
                   <MapPin className="h-3 w-3 shrink-0 text-emerald-500" />
@@ -332,7 +389,21 @@ function DarazInbox({ onClose, onAdd }: { onClose: () => void; onAdd: (prefill: 
                   <span className="flex items-center gap-1 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-4 w-4" /> In your orders{o.addedOrderNo ? ` as #${o.addedOrderNo}` : ''}
                   </span>
-                ) : (
+                ) : null}
+                {o.added && (o.labelSavedAt ? (
+                  <span className="ml-auto flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                    <FileText className="h-3.5 w-3.5" /> Label saved
+                  </span>
+                ) : ['ready_to_ship', 'shipped', 'delivered'].includes(o.status) ? (
+                  <button
+                    onClick={() => saveLabel(o)}
+                    disabled={labelBusy === o.id}
+                    className="ml-auto flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
+                  >
+                    <FileText className="h-4 w-4" /> {labelBusy === o.id ? 'Getting label…' : 'Save label'}
+                  </button>
+                ) : null)}
+                {!o.added && (
                   <>
                     <button
                       onClick={() => onAdd(toPrefill(o, data))}

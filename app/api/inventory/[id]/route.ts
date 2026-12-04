@@ -35,6 +35,16 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       data.lowStockAt = Number.isInteger(n) && n >= 0 ? n : null
     }
     if (typeof body.active === 'boolean') data.active = body.active
+    // Daraz listing (seller SKU) this item's stock is sent to; empty = not linked
+    if (body.darazSku !== undefined) {
+      const sku = typeof body.darazSku === 'string' ? body.darazSku.trim() : ''
+      if (sku) {
+        const taken = await prisma.inventoryItem.findFirst({ where: { id: { not: item.id }, darazSku: sku } })
+        if (taken) return NextResponse.json({ error: `Daraz SKU ${sku} is already linked to "${taken.name}".` }, { status: 409 })
+      }
+      data.darazSku = sku || null
+      if (!sku) data.darazQty = null
+    }
 
     const names = await nameMaps()
     const changes: string[] = []
@@ -46,6 +56,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if ('supplierId' in data) note('Supplier', item.supplierId ? names.suppliers.get(item.supplierId) : null, data.supplierId ? names.suppliers.get(String(data.supplierId)) : null)
     if ('salePrice' in data) note('Sale price', rs(item.salePrice), rs(data.salePrice as number | null))
     note('Low stock at', item.lowStockAt, data.lowStockAt)
+    note('Daraz SKU', item.darazSku, data.darazSku)
 
     const updated = await prisma.$transaction(async (tx) => {
       const u = await tx.inventoryItem.update({ where: { id: item.id }, data })

@@ -583,6 +583,10 @@ model InventoryItem {
   salePrice   Float?    // usual selling price, pre-filled in the order form
   lowStockAt  Int?      // warn when stock is at or below this
   active      Boolean   @default(true) // false = archived (hidden)
+  // Daraz listing of this item (seller SKU): its stock on Daraz follows ours when sent
+  darazSku    String?   @unique
+  darazQty    Int?      // stock on Daraz the last time we looked / sent
+  darazSyncedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -721,6 +725,10 @@ model DarazOrder {
   paymentMethod  String?
   raw            Json?     // the order as Daraz sent it
   ignored        Boolean   @default(false)
+  // Daraz return request (Reverse Order API): reasons per item, return status
+  returnInfo     Json?
+  // the Daraz shipping label (AWB) was saved into the order photos
+  labelSavedAt   DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

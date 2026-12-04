@@ -157,8 +157,31 @@ export async function verifyDarazMoney(saleIds: string[], actor: Actor): Promise
       result.skipped.push({ order: label, reason: 'no Daraz money yet' })
       continue
     }
+    // Returned: what Daraz finally took from us for it (fees on the return) becomes the return loss
+    if (order[0].status === 'RETURNED') {
+      if (m.payout > 0) {
+        result.skipped.push({ order: label, reason: 'Daraz has not settled this return yet (it still shows money to you)' })
+        continue
+      }
+      const loss = round2(-m.payout)
+      const lossShares = splitByWeight(loss, order.map((r) => r.soldPrice * r.quantity))
+      await prisma.$transaction(async (tx) => {
+        for (const [i, r] of order.entries()) {
+          await tx.sale.update({ where: { id: r.id }, data: { returnLoss: lossShares[i], profit: -lossShares[i] } })
+        }
+      })
+      result.verified += 1
+      await logOrder({
+        ...orderRef(order),
+        action: 'daraz_verified',
+        message: `Daraz return cost verified: Rs. ${loss.toLocaleString()} (return loss)`,
+        actor,
+        details: { payout: m.payout, fees: m.fees, itemPrice: m.itemPrice, statement: m.statement },
+      })
+      continue
+    }
     if (order[0].status !== 'DELIVERED') {
-      result.skipped.push({ order: label, reason: 'not delivered' })
+      result.skipped.push({ order: label, reason: 'not delivered or returned yet' })
       continue
     }
     const shares = splitByWeight(m.payout, order.map((r) => r.soldPrice * r.quantity))

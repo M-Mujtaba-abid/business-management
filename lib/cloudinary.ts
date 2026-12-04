@@ -52,3 +52,22 @@ export async function destroyPhoto(publicId: string): Promise<boolean> {
 // Photo URLs we accept: https images from our own Cloudinary account
 export const isOurPhotoUrl = (url: string) =>
   typeof url === 'string' && url.startsWith(`https://res.cloudinary.com/${cloudName}/image/upload/`)
+
+// Server-side upload (e.g. the Daraz shipping label PDF). `file` is a data URI or an https URL.
+// A PDF is stored as an image resource, so its first page can be shown as a picture (.jpg URL).
+export async function uploadOrderFile(file: string): Promise<{ publicId: string; url: string; width: number | null; height: number | null } | null> {
+  if (!cloudinaryConfigured()) return null
+  const timestamp = Math.floor(Date.now() / 1000)
+  const body = new URLSearchParams({
+    file,
+    folder: ORDER_PHOTO_FOLDER,
+    timestamp: String(timestamp),
+    api_key: apiKey,
+    signature: sign({ folder: ORDER_PHOTO_FOLDER, timestamp }),
+  })
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data.public_id) throw new Error(data?.error?.message || `Cloudinary upload failed (HTTP ${res.status})`)
+  const url: string = String(data.secure_url).replace(/\.pdf$/i, '.jpg')
+  return { publicId: data.public_id, url, width: data.width ?? null, height: data.height ?? null }
+}

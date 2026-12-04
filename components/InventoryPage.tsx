@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import DarazStockButton from './DarazStock'
 import { toast } from 'sonner'
 import {
   Boxes,
@@ -1030,6 +1031,7 @@ export default function InventoryPage() {
               <label className="flex items-center gap-1 text-[11px] text-slate-500 whitespace-nowrap">
                 <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-teal-600" /> Archived
               </label>
+              <DarazStockButton onChanged={load} />
               <button
                 onClick={() => setModal({ kind: 'advances' })}
                 title="Money given to suppliers before the stock comes"

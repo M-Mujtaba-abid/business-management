@@ -29,7 +29,7 @@ interface Props {
   saleIds: string[]
   orderNo?: number | null
   orderStatus: string
-  received: number // our received / expected amount for the whole order
+  received: number // our received / expected amount for the whole order (returned: minus the return loss)
   paymentReceived: boolean
   onChanged?: () => void
 }
@@ -68,14 +68,14 @@ export function DarazMoneyButton(props: Props) {
           e.stopPropagation()
           setOpen(true)
         }}
-        title="Daraz payout for this order (from Daraz Finance)"
-        className={`mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+        title={`Daraz payout ${rs(money.payout)}${matches ? " (matches)" : " — click to check / Verify"}`}
+        className={`mt-1 inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
           matches ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-orange-200 bg-orange-50 text-orange-700'
         }`}
       >
         {matches ? <BadgeCheck className="h-3 w-3" /> : <ShoppingBag className="h-3 w-3" />}
-        Daraz {rs(money.payout)}
-        {!matches && <span className="font-semibold opacity-80">· check</span>}
+        Daraz Rs {Math.round(money.payout).toLocaleString()}
+        {!matches && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />}
       </button>
       {open && <DarazMoneyDialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -86,6 +86,7 @@ function DarazMoneyDialog({ money, checkedAt, saleIds, orderNo, orderStatus, rec
   const [busy, setBusy] = useState(false)
   const diff = Math.round((money.payout - received) * 100) / 100
   const delivered = orderStatus === 'DELIVERED'
+  const returned = orderStatus === 'RETURNED'
 
   const verify = async () => {
     setBusy(true)
@@ -147,11 +148,11 @@ function DarazMoneyDialog({ money, checkedAt, saleIds, orderNo, orderStatus, rec
             <span>− {rs(money.fees)}</span>
           </div>
           <div className="flex justify-between text-sm font-bold text-slate-900">
-            <span>Daraz pays you</span>
+            <span>{money.payout < 0 ? 'Daraz takes from you' : 'Daraz pays you'}</span>
             <span>{rs(money.payout)}</span>
           </div>
           <div className="flex justify-between text-slate-500">
-            <span>In the app now</span>
+            <span>{returned ? 'In the app now (− return loss)' : 'In the app now'}</span>
             <span>{rs(received)}</span>
           </div>
           <div className={`flex justify-between font-bold ${Math.abs(diff) < 1 ? 'text-emerald-700' : 'text-orange-700'}`}>
@@ -170,14 +171,18 @@ function DarazMoneyDialog({ money, checkedAt, saleIds, orderNo, orderStatus, rec
             </span>
           ) : (
             <span className="text-[11px] text-slate-500">
-              {delivered
-                ? `Verify puts ${rs(money.payout)} as the received amount and works out the profit again${money.paid && !paymentReceived ? ', and marks it received' : ''}.`
-                : 'Verify works once the order is Delivered.'}
+              {returned
+                ? money.payout > 0
+                  ? 'Daraz has not settled this return yet. Verify works once it shows the return cost.'
+                  : `Verify puts ${rs(-money.payout)} as the return loss (profit −${rs(-money.payout)}).`
+                : delivered
+                  ? `Verify puts ${rs(money.payout)} as the received amount and works out the profit again${money.paid && !paymentReceived ? ', and marks it received' : ''}.`
+                  : 'Verify works once the order is Delivered or Returned.'}
             </span>
           )}
           <button
             onClick={verify}
-            disabled={busy || !delivered}
+            disabled={busy || !(delivered || (returned && money.payout <= 0))}
             className="ml-auto shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-50"
           >
             {busy ? 'Verifying…' : 'Verify'}

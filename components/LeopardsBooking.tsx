@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Loader2, Truck, Printer, Ban, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { useLeopardsOn } from '@/lib/leopardsClient'
 
 // Book an order with Leopards from the app (pre-filled from the order), print its slip, or cancel it.
 
@@ -204,7 +205,8 @@ export function LeopardsBookingSection({
 }) {
   const [open, setOpen] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const canBook = !trackingNumber && (status === 'PACKING' || status === 'DISPATCHED')
+  const apiOn = useLeopardsOn() !== false // Settings → Leopards off: no booking / cancelling from the app
+  const canBook = apiOn && !trackingNumber && (status === 'PACKING' || status === 'DISPATCHED')
 
   const cancel = async () => {
     if (!confirm(`Cancel the Leopards booking ${trackingNumber}?\n\nOnly works before Leopards picks the parcel up.`)) return
@@ -249,7 +251,7 @@ export function LeopardsBookingSection({
                 <Printer className="h-4 w-4" /> Print slip
               </a>
             )}
-            {(status === 'PACKING' || status === 'DISPATCHED') && (
+            {apiOn && (status === 'PACKING' || status === 'DISPATCHED') && (
               <button
                 onClick={cancel}
                 disabled={cancelling}

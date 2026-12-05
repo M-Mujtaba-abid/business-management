@@ -125,9 +125,9 @@ export default function DarazInboxButton({ onAdd, refreshKey = 0 }: { onAdd: (pr
       <button
         onClick={() => setOpen(true)}
         title="Daraz Inbox: new orders from Daraz"
-        className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-orange-200 bg-orange-50 text-xs font-bold text-orange-700 hover:bg-orange-100 transition"
+        className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900 transition whitespace-nowrap"
       >
-        <ShoppingBag className="h-4 w-4" />
+        <ShoppingBag className="h-4 w-4 text-orange-500" />
         Daraz
         {!!count && (
           <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center">{count}</span>

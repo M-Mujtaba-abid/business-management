@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import prisma from '@/lib/prisma'
 import { trackPacket, normalizeCN, isLeopardsCN, type Tracking } from '@/lib/leopards'
+import { leopardsApiOn } from '@/lib/leopardsSwitch'
 
 // Public page a customer opens from the WhatsApp dispatch message: /track/LE7549254868
 // Only tracking numbers saved on one of our orders are looked up, so the page can't be used
@@ -171,7 +172,7 @@ export default async function TrackPage({ params }: { params: { cn: string } }) 
     return <Message title="Tracking number not found" text="Please check the link, or message us on WhatsApp." />
   }
 
-  const result = await trackPacket(cn)
+  const result = (await leopardsApiOn()) ? await trackPacket(cn) : ({ ok: false, reason: 'not-configured' } as const)
   if (!result.ok) {
     return result.reason === 'not-found' ? (
       <Message title={`Parcel ${cn}`} text="Leopards has no updates for this parcel yet. Please check again in a few hours." />

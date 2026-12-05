@@ -745,3 +745,31 @@ model DarazSkuLink {
   costPrice   Float
   updatedAt   DateTime @updatedAt
 }
+
+// Website Inbox: orders placed on fancystore.store. The store sends each new order here (webhook);
+// it becomes a real order only when someone presses Add (Sale.externalOrderId = "FS-<storeOrderId>").
+model WebsiteOrder {
+  id            String   @id @default(cuid())
+  storeOrderId  Int      @unique
+  status        String   // store status: pending, processing, shipped, delivered, cancelled, returned
+  orderedAt     DateTime
+  customerName  String
+  phone         String?
+  email         String?
+  address       String
+  city          String
+  items         Json     // [{ productId, variantId, name, variant, quantity, price, image }]
+  subtotal      Float    @default(0)
+  discount      Float    @default(0)
+  shippingFee   Float    @default(0)
+  total         Float    @default(0)
+  paymentMethod String?
+  couponCode    String?
+  raw           Json?
+  ignored       Boolean  @default(false)
+  notifiedAt    DateTime? // owners got the WhatsApp alert
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([orderedAt])
+}

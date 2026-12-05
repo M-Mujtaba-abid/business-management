@@ -1,6 +1,7 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { openChat } from '../WhatsAppChat'
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -9,6 +10,7 @@ import {
   Wallet,
   Settings,
   MessageCircle,
+  MessagesSquare,
   History,
   Boxes,
   // PlusCircle, // OLD INVENTORY FLOW (Restock button)
@@ -86,6 +88,19 @@ export default function Sidebar({
     },
   ]
 
+  // Chats: opens the chat panel (not a page). Badge = customers who wrote last and wait for a reply.
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    const load = () =>
+      fetch('/api/whatsapp/chat?waiting=1', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setWaiting(d.waiting || 0))
+        .catch(() => null)
+    load()
+    const id = setInterval(load, 60000)
+    return () => clearInterval(id)
+  }, [])
+
   const handleNavClick = (section: NavSection) => {
     onSelectSection(section)
     onCloseMobile()
@@ -156,9 +171,31 @@ export default function Sidebar({
           {navItems.map((item) => {
             const Icon = item.icon
             const isActive = currentSection === item.id
+            const chats =
+              item.id === 'orders' ? (
+                <button
+                  key="chats"
+                  onClick={() => {
+                    openChat()
+                    onCloseMobile()
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                >
+                  <MessagesSquare className="h-4 w-4 text-slate-400" />
+                  <span className="flex-1 text-left">Chats</span>
+                  {waiting > 0 && (
+                    <span
+                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center"
+                      title="Customers waiting for a reply"
+                    >
+                      {waiting}
+                    </span>
+                  )}
+                </button>
+              ) : null
             return (
+              <React.Fragment key={item.id}>
               <button
-                key={item.id}
                 onClick={() => handleNavClick(item.id)}
                 className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                   isActive
@@ -169,6 +206,8 @@ export default function Sidebar({
                 <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-600' : 'text-slate-400'}`} />
                 <span>{item.label}</span>
               </button>
+              {chats}
+              </React.Fragment>
             )
           })}
         </nav>

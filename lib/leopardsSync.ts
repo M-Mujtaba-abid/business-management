@@ -3,7 +3,8 @@
 // tracking number, and applies the latest status (same rules as the push, lib/courierUpdate.ts).
 // Runs once a day (Vercel cron → /api/cron/leopards-sync) and from the "Check Leopards" button.
 import prisma from '@/lib/prisma'
-import { isLeopardsCN, leopardsEnabled, normalizeCN, parseLeopardsDate, trackPacket } from '@/lib/leopards'
+import { isLeopardsCN, normalizeCN, parseLeopardsDate, trackPacket } from '@/lib/leopards'
+import { leopardsApiOn } from '@/lib/leopardsSwitch'
 import { applyCourierStatus } from '@/lib/courierUpdate'
 import { syncLeopardsMoney } from '@/lib/leopardsMoney'
 
@@ -25,7 +26,7 @@ export interface SyncSummary {
 
 export async function syncLeopardsOrders(): Promise<SyncSummary> {
   const summary: SyncSummary = {
-    configured: leopardsEnabled(),
+    configured: await leopardsApiOn(), // keys set and Settings switch on
     checked: 0,
     delivered: [],
     dispatched: [],

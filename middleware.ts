@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   '/api/auth/check',
   '/api/leopards/push',
   '/api/whatsapp/webhook',
+  '/api/website/orders', // fancystore.store webhook (checks its own secret)
   '/api/cron',
 ]
 const isPublic = (pathname: string) => PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))

@@ -63,7 +63,7 @@ export const parseOrderDate = (v: unknown): Date | undefined | string => {
   return d
 }
 
-// Required references per order source: Daraz needs its order ID, Website needs the Leopards tracking number
+// Required references per order source: Daraz needs its order ID, Website needs its order # or the Leopards tracking number
 export async function missingRequiredRef(
   db: Prisma.TransactionClient,
   orderSourceId: string | null | undefined,
@@ -73,7 +73,8 @@ export async function missingRequiredRef(
   const source = await db.orderSource.findUnique({ where: { id: orderSourceId }, select: { name: true } })
   const name = source?.name.trim().toLowerCase()
   if (name === 'daraz' && !refs.externalOrderId) return 'Daraz Order ID is required for Daraz orders.'
-  if (name === 'website' && !refs.trackingNumber) return 'Leopards tracking number is required for Website orders.'
+  if (name === 'website' && !refs.trackingNumber && !refs.externalOrderId)
+    return 'Website orders need the website order # or the Leopards tracking number.'
   return null
 }
 

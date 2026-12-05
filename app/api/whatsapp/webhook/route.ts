@@ -11,9 +11,12 @@ import {
   isStopMessage,
   isStartMessage,
   setOptOut,
+  CHAT_REF,
 } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
+
+const NOT_SENT = '⚠️ Not sent:'
 
 // Called by wa-service (signed with WA_WEBHOOK_SECRET):
 //   { type: 'sent',    refId, messageId, poll?, pollError? }
@@ -68,6 +71,22 @@ export async function POST(request: NextRequest) {
 
   try {
     if (evt.type === 'sent' || evt.type === 'failed') {
+      // A reply typed in the Chats panel: its chat row gets the WhatsApp id, or is marked as not sent
+      if (typeof evt.refId === 'string' && evt.refId.startsWith(CHAT_REF)) {
+        const id = evt.refId.slice(CHAT_REF.length)
+        if (evt.type === 'sent') {
+          // the phone's own copy of this message may have arrived first: keep only our row
+          if (evt.messageId) await prisma.whatsAppChat.deleteMany({ where: { waMessageId: evt.messageId, id: { not: id } } })
+          await prisma.whatsAppChat.updateMany({ where: { id }, data: { waMessageId: evt.messageId || null } }).catch(() => null)
+        }
+        else {
+          const row = await prisma.whatsAppChat.findUnique({ where: { id }, select: { body: true } })
+          if (row && !row.body.startsWith(NOT_SENT))
+            await prisma.whatsAppChat.update({ where: { id }, data: { body: `${NOT_SENT} ${String(evt.error || '').slice(0, 120)}
+${row.body}` } })
+        }
+        return NextResponse.json({ ok: true })
+      }
       // updateMany: an unknown refId (e.g. a deleted order) is simply ignored
       await prisma.whatsAppMessage.updateMany({
         where: { id: evt.refId },

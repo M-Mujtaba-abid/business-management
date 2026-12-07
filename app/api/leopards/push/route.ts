@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { isLeopardsCN, normalizeCN, parseLeopardsDate } from '@/lib/leopards'
 import { applyCourierStatus } from '@/lib/courierUpdate'
+import { leopardsSwitchOn } from '@/lib/leopardsSwitch'
 
 // Leopards Push API (v1.0): Leopards POSTs every status change of our parcels here.
 //   { "data": [ { "cn_number", "status", "receiver_name", "reason", "activity_date" } ] }
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     return reply(401, ['Not configured'])
   }
   if (!authorized(req)) return reply(401, ['Unauthorized'])
+  if (!(await leopardsSwitchOn())) return reply(202) // Settings → Leopards is off: ignore updates
 
   let body: any
   try {

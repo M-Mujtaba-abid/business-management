@@ -606,8 +606,8 @@ export default function OrderList({
 
       {/* ── Top bar: status tabs · search · filters ── */}
       <div className="p-3 sm:p-4 border-b border-slate-100 space-y-3 lg:shrink-0">
-        <div className="flex flex-col 2xl:flex-row 2xl:items-center gap-2 2xl:gap-3">
-          <div className="flex flex-wrap items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit max-w-full">
+        <div className="flex flex-col min-[1800px]:flex-row min-[1800px]:items-center gap-2 min-[1800px]:gap-3">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit max-w-full lg:overflow-x-auto">
             {statusTabs.map((tab) => (
               <button
                 key={tab.value}
@@ -631,8 +631,8 @@ export default function OrderList({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 2xl:ml-auto w-full 2xl:w-auto">
-            <div className="relative flex-1 2xl:w-72">
+          <div className="flex items-center gap-2 min-[1800px]:ml-auto w-full min-[1800px]:w-auto">
+            <div className="relative flex-1 min-[1800px]:w-72">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
@@ -962,14 +962,12 @@ export default function OrderList({
                           </div>
                         )}
                         {customerLine(sale)}
-                        {(sale.customerResponse && sale.customerResponse !== 'NONE') || sale.whatsapp?.length ? (
+                        {(sale.customerResponse && sale.customerResponse !== 'NONE') || sale.whatsapp?.length || sale.customerPhone ? (
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5" onClick={(e) => e.stopPropagation()}>
                             <CustomerReplyBadge response={sale.customerResponse} at={sale.customerRespondedAt} />
                             <WhatsAppMsgStatus orderNo={sale.orderNo} orderStatus={sale.status} messages={sale.whatsapp} onChanged={onChanged} />
                             <BillStatus messages={sale.whatsapp} />
-                            {!!sale.whatsapp?.length && (
-                              <WhatsAppChatButton phone={sale.customerPhone} customerName={sale.customerName} orderNo={sale.orderNo} />
-                            )}
+                            <WhatsAppChatButton phone={sale.customerPhone} customerName={sale.customerName} orderNo={sale.orderNo} products={g.items.map((i) => i.productName).join(', ')} />
                           </div>
                         ) : null}
                       </div>
@@ -1083,16 +1081,14 @@ export default function OrderList({
                     const hasWa = (!!sale.customerResponse && sale.customerResponse !== 'NONE') || !!sale.whatsapp?.length
                     const waCell = (
                       <>
-                          {(sale.customerResponse && sale.customerResponse !== 'NONE') || !!sale.whatsapp?.length ? (
+                          {(sale.customerResponse && sale.customerResponse !== 'NONE') || !!sale.whatsapp?.length || !!sale.customerPhone ? (
                             <div className="flex flex-col items-start gap-1 min-w-0">
                               <CustomerReplyBadge response={sale.customerResponse} at={sale.customerRespondedAt} />
                               <div className="max-w-full overflow-hidden">
                                 <WhatsAppMsgStatus orderNo={sale.orderNo} orderStatus={sale.status} messages={sale.whatsapp} onChanged={onChanged} />
                               </div>
                               <BillStatus messages={sale.whatsapp} />
-                              {!!sale.whatsapp?.length && (
-                                <WhatsAppChatButton phone={sale.customerPhone} customerName={sale.customerName} orderNo={sale.orderNo} />
-                              )}
+                              <WhatsAppChatButton phone={sale.customerPhone} customerName={sale.customerName} orderNo={sale.orderNo} products={g.items.map((i) => i.productName).join(', ')} />
                             </div>
                           ) : (
                             <span className="text-slate-300">—</span>

@@ -2,6 +2,7 @@
 // Server only. Our own details (shipper name, phone, address, origin city, return address) are sent as
 // 'self' / left empty, so Leopards uses what is on our account (232883 / FANCY STORE).
 import { leopardsEnabled, normalizeCN } from '@/lib/leopards'
+import { leopardsApiOn, LEOPARDS_OFF_MESSAGE } from '@/lib/leopardsSwitch'
 
 const BASE = 'https://merchantapi.leopardscourier.com/api'
 const API_KEY = process.env.LEOPARDS_API_KEY || ''
@@ -17,7 +18,7 @@ let cityCache: { at: number; list: LeopardsCity[] } | null = null
 
 export async function leopardsCities(): Promise<LeopardsCity[]> {
   if (cityCache && Date.now() - cityCache.at < 24 * 60 * 60 * 1000) return cityCache.list
-  if (!leopardsEnabled()) return []
+  if (!(await leopardsApiOn())) return []
   const qs = new URLSearchParams({ api_key: API_KEY, api_password: API_PASSWORD })
   const res = await fetch(`${BASE}/getAllCities/format/json/?${qs}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
   const json: any = await res.json()
@@ -62,6 +63,7 @@ export interface BookInput {
 
 export async function bookPacket(input: BookInput): Promise<{ trackNumber: string; slipLink: string | null }> {
   if (!leopardsEnabled()) throw new Error('Leopards API key / password are not set on the server.')
+  if (!(await leopardsApiOn())) throw new Error(LEOPARDS_OFF_MESSAGE)
   const body = {
     api_key: API_KEY,
     api_password: API_PASSWORD,
@@ -106,6 +108,7 @@ export async function bookPacket(input: BookInput): Promise<{ trackNumber: strin
 // ── Cancel (only before Leopards picks it up) ──
 export async function cancelPacket(cn: string): Promise<void> {
   if (!leopardsEnabled()) throw new Error('Leopards API key / password are not set on the server.')
+  if (!(await leopardsApiOn())) throw new Error(LEOPARDS_OFF_MESSAGE)
   const res = await fetch(`${BASE}/cancelBookedPackets/format/json/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

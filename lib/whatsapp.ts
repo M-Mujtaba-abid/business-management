@@ -3,6 +3,7 @@ import type { Sale, WhatsAppKind } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { cleanPhone } from '@/lib/orderRefs'
 import { trackingLink } from '@/lib/leopards'
+import { leopardsApiOn } from '@/lib/leopardsSwitch'
 import { DEFAULT_TEMPLATES, renderTemplate, pickVariant, type TemplateKey } from '@/lib/whatsappTemplates'
 import { type Actor, SYSTEM, WHATSAPP, WA_KIND_WORDS, logOrder } from '@/lib/orderLog'
 
@@ -26,15 +27,24 @@ export const whatsappEnabled = () => Boolean(SERVICE_URL && API_SECRET)
 // A plain text to the owners (daily report), not tied to an order. Sent straight away (skips quiet
 // hours). Returns the error text, or null when wa-service accepted it.
 export async function sendOwnerMessage(phone: string, text: string): Promise<string | null> {
-  if (!whatsappEnabled()) return 'WhatsApp service is not set up (WA_SERVICE_URL / WA_API_SECRET).'
   const to = toWaPhone(phone)
   if (!to) return `Not a valid phone number: ${phone}`
+  return sendNow(`owner_${Date.now()}_${to}`, to, text)
+}
+
+// A typed reply from the Chats panel (refId "chat_<WhatsAppChat id>", so the sent / failed webhook finds the row)
+export const CHAT_REF = 'chat_'
+export const sendChatReply = (chatId: string, phone: string, text: string) => sendNow(`${CHAT_REF}${chatId}`, phone, text)
+
+// Straight to wa-service with priority "now" (skips quiet hours). Returns the error text, or null when accepted.
+async function sendNow(refId: string, to: string, text: string): Promise<string | null> {
+  if (!whatsappEnabled()) return 'WhatsApp service is not set up (WA_SERVICE_URL / WA_API_SECRET).'
   try {
     const res = await fetch(`${SERVICE_URL}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_SECRET}` },
       // refId is not a WhatsAppMessage row: the sent / failed webhook simply ignores it
-      body: JSON.stringify({ refId: `owner_${Date.now()}_${to}`, phone: to, text, priority: 'now' }),
+      body: JSON.stringify({ refId, phone: to, text, priority: 'now' }),
       signal: AbortSignal.timeout(10000),
       cache: 'no-store',
     })
@@ -361,6 +371,8 @@ export async function notifyOrder(orderNo: number | null | undefined, kind: Excl
     const tpl = await chooseBody(templateKeyFor(kind, opts.response))
     if (!tpl.enabled) return skipped('this message is switched off on the WhatsApp page') // switched off on the WhatsApp page
     const values = orderValues(rows)
+    // Settings → Leopards off: tracking number only, no tracking page link
+    if (values.trackingLink && !(await leopardsApiOn())) values.trackingLink = ''
     // no links to people who never wrote back (or voted): links from unknown numbers look like spam
     if ((values.reviewUrl || values.trackingLink) && !(await hasReplied(phone))) {
       values.reviewUrl = ''

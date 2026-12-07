@@ -39,6 +39,7 @@ export interface OrderPrefill {
     supplierId?: string | null
     darazSku?: string // remembered after saving, so the next order of this SKU comes pre-filled
   }[]
+  photoUrls?: string[] // product pictures (website order) copied into the order's photos
 }
 
 interface QuickOrderFormProps {
@@ -216,6 +217,27 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems, 
     setShowOrderIdField(true)
     setPhotos([])
     setError(null)
+    // Product pictures → order photos (copied to our storage; removable before saving)
+    let stale = false
+    if (prefill.photoUrls?.length) {
+      setPhotosUploading(true)
+      fetch('/api/orders/import-photos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: prefill.photoUrls }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          const got: OrderPhoto[] = Array.isArray(d?.photos) ? d.photos : []
+          if (stale) return got.forEach((p) => discardOrderPhoto(p.publicId))
+          if (got.length) setPhotos((prev) => [...prev, ...got])
+        })
+        .catch(() => null)
+        .finally(() => setPhotosUploading(false))
+    }
+    return () => {
+      stale = true
+    }
   }, [isOpen, prefill]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Edit mode: fill the form from the saved order
@@ -283,6 +305,7 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems, 
       photos.filter((p) => !p.id).forEach((p) => discardOrderPhoto(p.publicId))
       resetForm() // a later "New Order" starts empty
     } else if (prefill) {
+      photos.filter((p) => !p.id).forEach((p) => discardOrderPhoto(p.publicId)) // copied product pictures not used
       resetForm() // closed a Daraz order without saving: a later "New Order" starts empty
     }
     onClose()
@@ -504,8 +527,8 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems, 
       setError('Daraz Order ID is required for Daraz orders.')
       return
     }
-    if (sourceName === 'website' && !form.trackingNumber.trim()) {
-      setError('Leopards tracking number is required for Website orders.')
+    if (sourceName === 'website' && !form.trackingNumber.trim() && !form.externalOrderId.trim()) {
+      setError('Website orders need the website order # or the Leopards tracking number.')
       return
     }
 
@@ -693,11 +716,13 @@ export default function QuickOrderForm({ isOpen, onClose, onSuccess, editItems, 
   const paymentSourceName = (paymentSources.find((p) => p.id === paymentSourceId)?.name || '').toLowerCase()
   const trackingLabel =
     orderSourceName === 'website'
-      ? 'Leopards tracking number *'
+      ? form.externalOrderId.trim()
+        ? 'Leopards tracking number'
+        : 'Leopards tracking number *'
       : paymentSourceName === 'leopards'
       ? 'Leopards tracking number'
       : 'Courier tracking number'
-  const trackingRequired = orderSourceName === 'website'
+  const trackingRequired = orderSourceName === 'website' && !form.externalOrderId.trim()
 
   const chipClass = (active: boolean) =>
     `px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1 ${

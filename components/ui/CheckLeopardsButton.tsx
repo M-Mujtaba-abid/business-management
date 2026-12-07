@@ -3,12 +3,14 @@
 import React, { useState } from 'react'
 import { Truck, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useLeopardsOn } from '@/lib/leopardsClient'
 
 // Asks Leopards right now about every Packing / Dispatched order with a Leopards tracking number
 // and updates them (delivered ones move to Delivered and the customer gets the WhatsApp message).
 // The same check also runs by itself once a day.
 export default function CheckLeopardsButton({ onChanged }: { onChanged?: () => void }) {
   const [busy, setBusy] = useState(false)
+  const on = useLeopardsOn()
 
   const run = async () => {
     setBusy(true)
@@ -38,14 +40,15 @@ export default function CheckLeopardsButton({ onChanged }: { onChanged?: () => v
     }
   }
 
+  if (on === false) return null // Settings → Leopards is off
   return (
     <button
       onClick={run}
       disabled={busy}
       title="Ask Leopards now for the latest status of every parcel on its way (also runs by itself once a day)"
-      className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 bg-amber-400 text-xs font-bold text-amber-950 shadow-sm hover:bg-amber-500 transition disabled:opacity-60 whitespace-nowrap"
+      className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900 transition whitespace-nowrap disabled:opacity-60"
     >
-      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4 text-amber-500" />}
       <span>{busy ? 'Checking…' : 'Check Leopards'}</span>
     </button>
   )

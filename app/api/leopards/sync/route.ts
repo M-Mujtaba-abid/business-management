@@ -9,7 +9,7 @@ export async function POST() {
   try {
     const summary = await syncLeopardsOrders()
     if (!summary.configured) {
-      return NextResponse.json({ error: 'Leopards API key / password are not set on the server.' }, { status: 503 })
+      return NextResponse.json({ error: 'Leopards API is off or not set up (Settings → Leopards).' }, { status: 503 })
     }
     return NextResponse.json(summary)
   } catch (error: any) {

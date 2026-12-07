@@ -13,6 +13,8 @@ import InventoryTab from '@/components/InventoryTab'
 */
 import QuickOrderForm, { OrderPrefill } from '@/components/ui/QuickOrderForm'
 import DarazInboxButton from '@/components/DarazInbox'
+import WebsiteInboxButton from '@/components/WebsiteInbox'
+import ChatsPanel from '@/components/WhatsAppChat'
 import InventoryPage from '@/components/InventoryPage'
 import InventoryMoneyTab from '@/components/InventoryMoneyTab'
 import CapitalTab from '@/components/CapitalTab'
@@ -28,6 +30,7 @@ import CityRatesTab from '@/components/CityRatesTab'
 import WhatsAppPage from '@/components/WhatsAppPage'
 import WhatsAppSwitches from '@/components/WhatsAppSwitches'
 import DarazSettings from '@/components/DarazSettings'
+import LeopardsSettings from '@/components/LeopardsSettings'
 import UsersSettings from '@/components/UsersSettings'
 import LogsPage from '@/components/LogsPage'
 import NeedsAttention from '@/components/NeedsAttention'
@@ -503,7 +506,12 @@ export default function Home() {
           hasMore={salesHasMore}
           isLoadingMore={isLoadingMore}
           onLoadMore={loadOlderSales}
-          extraActions={<DarazInboxButton onAdd={setDarazPrefill} refreshKey={refreshKey} />}
+          extraActions={
+            <>
+              <WebsiteInboxButton onAdd={setDarazPrefill} refreshKey={refreshKey} />
+              <DarazInboxButton onAdd={setDarazPrefill} refreshKey={refreshKey} />
+            </>
+          }
           isLoading={isSalesLoading}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -589,6 +597,7 @@ export default function Home() {
         <div key={refreshKey} className="space-y-6">
           <UsersSettings />
           <DailyReportSettings />
+          <LeopardsSettings />
           <DarazSettings />
           <WhatsAppSwitches />
           <CityRatesTab />
@@ -666,6 +675,8 @@ export default function Home() {
         }}
       />
 
+      {/* WhatsApp Chats panel (opened by any Chat button) */}
+      <ChatsPanel />
     </AppShell>
   )
 }

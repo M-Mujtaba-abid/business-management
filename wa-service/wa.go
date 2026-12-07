@@ -310,7 +310,11 @@ func (w *WA) handleEvent(evt interface{}) {
 // must return quickly).
 func (w *WA) onMessage(e *events.Message) {
 	info := e.Info
-	if info.IsFromMe || info.IsGroup || info.Chat.Server == types.BroadcastServer || info.Chat.Server == types.NewsletterServer {
+	if info.IsGroup || info.Chat.Server == types.BroadcastServer || info.Chat.Server == types.NewsletterServer {
+		return
+	}
+	if info.IsFromMe {
+		w.onOwnMessage(e)
 		return
 	}
 	if e.Message.GetPollUpdateMessage() != nil {
@@ -338,6 +342,50 @@ func (w *WA) onMessage(e *events.Message) {
 		"messageId": info.ID,
 		"timestamp": info.Timestamp.Unix(),
 	})
+}
+
+// onOwnMessage forwards a text typed on the business phone (another linked device of this account)
+// to the app as "fromMe", so the app's chat shows both sides. Messages this service sends itself
+// carry the same WhatsApp id as its "sent" webhook, so the app never stores them twice.
+func (w *WA) onOwnMessage(e *events.Message) {
+	text, quotedID := messageText(e.Message)
+	if strings.TrimSpace(text) == "" {
+		return // polls, votes, photos, voice notes…
+	}
+	phone := w.chatPhone(e.Info)
+	if phone == "" {
+		w.log.Debug().Str("chat", e.Info.Chat.String()).Msg("Own message: could not find the customer's phone number")
+		return
+	}
+	if own := w.client().Store.ID; own != nil && own.User == phone {
+		return // a note to ourselves
+	}
+	w.hook.Send(map[string]any{
+		"type":      "message",
+		"fromMe":    true,
+		"from":      phone,
+		"text":      text,
+		"quotedId":  quotedID,
+		"messageId": e.Info.ID,
+		"timestamp": e.Info.Timestamp.Unix(),
+	})
+}
+
+// chatPhone is the phone number of the other person in a direct chat (for messages we sent)
+func (w *WA) chatPhone(info types.MessageInfo) string {
+	if info.Chat.Server == types.DefaultUserServer {
+		return info.Chat.User
+	}
+	if info.RecipientAlt.Server == types.DefaultUserServer {
+		return info.RecipientAlt.User
+	}
+	if info.Chat.Server == types.HiddenUserServer {
+		pn, err := w.client().Store.LIDs.GetPNForLID(w.ctx, info.Chat)
+		if err == nil && !pn.IsEmpty() {
+			return pn.User
+		}
+	}
+	return ""
 }
 
 // onPollVote reads a customer's vote on one of our polls and tells the app which option they

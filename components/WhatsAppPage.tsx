@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { MessageCircle, RefreshCw, Search } from 'lucide-react'
 import WhatsAppSettings from './WhatsAppSettings'
 import WhatsAppTemplates from './WhatsAppTemplates'
-import { WhatsAppChatDialog } from './WhatsAppChat'
+import { openChat } from './WhatsAppChat'
 
 interface Conversation {
   phone: string
@@ -31,7 +31,6 @@ function RecentChats() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Conversation | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -95,7 +94,7 @@ function RecentChats() {
       <ul className="divide-y divide-slate-100 max-h-[480px] overflow-y-auto">
         {shown.map((c) => (
           <li key={c.phone}>
-            <button onClick={() => setOpen(c)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 transition">
+            <button onClick={() => openChat({ phone: c.phone, name: c.customerName, orderNo: c.orderNo })} className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 transition">
               <div className="h-9 w-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm shrink-0">
                 {(c.customerName || '?').trim().charAt(0).toUpperCase()}
               </div>
@@ -126,17 +125,6 @@ function RecentChats() {
         ))}
       </ul>
 
-      {open && (
-        <WhatsAppChatDialog
-          phone={open.phone}
-          title={open.customerName || open.customerPhone}
-          subtitle={`${open.customerPhone}${open.orderNo ? ` · Order #${open.orderNo}` : ''}`}
-          onClose={() => {
-            setOpen(null)
-            load()
-          }}
-        />
-      )}
     </section>
   )
 }
@@ -149,7 +137,7 @@ export default function WhatsAppPage() {
       <WhatsAppTemplates />
       <RecentChats />
       <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
-        <MessageCircle className="h-3.5 w-3.5" /> Open any order&apos;s Chat button to see the conversation with that customer.
+        <MessageCircle className="h-3.5 w-3.5" /> Open any order&apos;s Chat button to chat with that customer and reply from here.
       </p>
     </div>
   )

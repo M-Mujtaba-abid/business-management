@@ -18,7 +18,8 @@
 // (courierMoneyAuto) are kept in step automatically; others are left as they are.
 import prisma from '@/lib/prisma'
 import type { OrderStatus } from '@prisma/client'
-import { leopardsEnabled, normalizeCN, isLeopardsCN } from '@/lib/leopards'
+import { normalizeCN, isLeopardsCN } from '@/lib/leopards'
+import { leopardsApiOn } from '@/lib/leopardsSwitch'
 import { deliveredProfit, saleTotal, splitByWeight } from '@/lib/saleMoney'
 import { LEOPARDS, LogEntry, logOrder, orderRef, rs } from '@/lib/orderLog'
 import { PaymentChange, sendPaymentAlert } from '@/lib/ownerAlerts'
@@ -234,7 +235,7 @@ const leopardsWhere = (since: Date) => ({
 
 export async function syncLeopardsMoney(): Promise<MoneySyncSummary> {
   const summary: MoneySyncSummary = { checked: 0, invoices: 0, paid: [] }
-  if (!leopardsEnabled()) return summary
+  if (!(await leopardsApiOn())) return summary
 
   // Invoices first: their amounts are the real money
   const invoices = await fetchInvoices()

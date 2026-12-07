@@ -7,6 +7,7 @@ import { syncDarazReturns } from '@/lib/darazReturns'
 import { saveMissingLabels } from '@/lib/darazLabel'
 import { pushStockToDaraz } from '@/lib/darazStock'
 import { sendDailyReport } from '@/lib/dailyReport'
+import { syncWebsiteOrders } from '@/lib/websiteOrders'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -35,6 +36,12 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error('Cron Daraz sync failed:', err)
     out.darazError = err?.message || 'failed'
+  }
+  try {
+    if (timeLeft()) out.website = await syncWebsiteOrders() // missed fancystore.store orders into the Website Inbox
+  } catch (err: any) {
+    console.error('Cron website sync failed:', err)
+    out.websiteError = err?.message || 'failed'
   }
   try {
     out.report = await sendDailyReport(slot)

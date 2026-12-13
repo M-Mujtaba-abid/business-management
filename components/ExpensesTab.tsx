@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { Receipt } from 'lucide-react' // Users: PARTNERS LEDGER
+import { Receipt, Trash2, ArrowUpRight } from 'lucide-react' // Users: PARTNERS LEDGER
+import WithdrawalsList from '@/components/WithdrawalsList'
 
 interface Expense {
   id: string
@@ -25,6 +26,7 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [view, setView] = useState<'expenses' | 'withdrawals'>('expenses')
 
   const fetchExpenses = () => {
     setIsLoading(true)
@@ -43,6 +45,36 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
   useEffect(() => {
     fetchExpenses()
   }, [categoryFilter])
+
+  // Delete an expense (e.g. an order's DC typed here by mistake: it belongs in the order's DC instead).
+  // The payer's In hand goes back up by the amount.
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const deleteExpense = async (exp: Expense) => {
+    const who = exp.paidBy?.name ? `\n${exp.paidBy.name}'s In hand will go back up by Rs. ${exp.amount.toLocaleString()}.` : ''
+    if (!confirm(`Delete this expense?\n\n${exp.title}\nRs. ${exp.amount.toLocaleString()}${who}`)) return
+    setDeletingId(exp.id)
+    try {
+      const res = await fetch(`/api/expenses/${exp.id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'Could not delete the expense')
+      setExpenses((list) => list.filter((e) => e.id !== exp.id))
+    } catch (e: any) {
+      alert(e?.message || 'Could not delete the expense')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const deleteButton = (exp: Expense) => (
+    <button
+      onClick={() => deleteExpense(exp)}
+      disabled={deletingId === exp.id}
+      title="Delete expense"
+      aria-label="Delete expense"
+      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition disabled:opacity-40"
+    >
+      <Trash2 className="h-4 w-4" />
+    </button>
+  )
 
   const getCategoryBadge = (cat: string) => {
     const categories: Record<string, { label: string; color: string }> = {
@@ -69,20 +101,44 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-5 rounded-2xl">
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Receipt className="h-5 w-5 text-rose-600" />
-            Expenses
+            {view === 'expenses' ? <Receipt className="h-5 w-5 text-rose-600" /> : <ArrowUpRight className="h-5 w-5 text-violet-600" />}
+            {view === 'expenses' ? 'Expenses' : 'Withdrawals'}
           </h2>
-          <p className="text-xs text-slate-500">Ads, packaging, bills and other business costs</p>
+          <p className="text-xs text-slate-500">
+            {view === 'expenses' ? 'Ads, packaging, bills and other business costs' : 'Money taken out of the business, by everyone, all time'}
+          </p>
         </div>
-        <button
-          onClick={onOpenExpenseModal}
-          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-lg transition shadow-md shadow-rose-500/10"
-        >
-          + Add Expense
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          {/* Expenses | Withdrawals */}
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+            <button
+              onClick={() => setView('expenses')}
+              className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md transition ${view === 'expenses' ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            >
+              Expenses
+            </button>
+            <button
+              onClick={() => setView('withdrawals')}
+              className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md transition ${view === 'withdrawals' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            >
+              Withdrawals
+            </button>
+          </div>
+          {view === 'expenses' && (
+            <button
+              onClick={onOpenExpenseModal}
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-lg transition shadow-md shadow-rose-500/10"
+            >
+              + Add Expense
+            </button>
+          )}
+        </div>
       </div>
 
+      {view === 'withdrawals' && <WithdrawalsList />}
+
       {/* Expense History Table */}
+      {view === 'expenses' && (
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
         
         {/* Category Filter Pills */}
@@ -137,7 +193,10 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
                     {exp.paidBy?.name && <span className="text-[11px] text-slate-600">Paid by <b>{exp.paidBy.name}</b></span>}
                   </div>
                 </div>
-                <div className="font-mono font-bold text-rose-600 text-sm shrink-0">Rs. {exp.amount.toLocaleString()}</div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <div className="font-mono font-bold text-rose-600 text-sm">Rs. {exp.amount.toLocaleString()}</div>
+                  {deleteButton(exp)}
+                </div>
               </div>
             ))}
           </div>
@@ -153,6 +212,7 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
                   <th className="px-4 py-3">Paid by</th>
                   {/* <th className="px-4 py-3">Funding Source</th> PARTNERS LEDGER */}
                   <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3 w-10"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100/60">
@@ -181,6 +241,7 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
                     <td className="px-4 py-3.5 font-mono font-bold text-rose-600 text-sm">
                       Rs. {exp.amount.toLocaleString()}
                     </td>
+                    <td className="px-2 py-3.5 text-right">{deleteButton(exp)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -189,6 +250,7 @@ export default function ExpensesTab({ onOpenExpenseModal }: ExpensesTabProps) {
           </>
         )}
       </div>
+      )}
 
     </div>
   )

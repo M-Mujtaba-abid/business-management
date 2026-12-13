@@ -557,12 +557,26 @@ export default function OrderList({
   ]
 
   // Profit is only real once delivered / returned (shown with the cost); before that show what the cover cost
+  // One small money line (label + amount); "—" when there is nothing yet
+  const moneyLine = (label: string, value: number | null, title?: string) => (
+    <span className="block text-slate-400" title={title}>
+      {label} <span className="whitespace-nowrap">{value == null ? '—' : formatPKR(value)}</span>
+    </span>
+  )
   const amountNote = (g: OrderGroup) =>
     g.lead.status === 'DELIVERED' || g.lead.status === 'RETURNED' ? (
       <span className="block leading-tight">
-        <span className="block text-slate-400">
-          Cost <span className="whitespace-nowrap">{formatPKR(g.costTotal)}</span>
-        </span>
+        {moneyLine('Cost', g.costTotal)}
+        {moneyLine('DC', g.deliveryCharge || null, 'Delivery charge we paid for this order')}
+        {g.petrolCost > 0 && moneyLine('Petrol', g.petrolCost)}
+        {g.gstAmount > 0 && moneyLine('GST', g.gstAmount)}
+        {/* What Leopards / Daraz kept from the sale (sale − received amount); "—" until the amount is known */}
+        {(g.hasPayoutEdit || /leopard|daraz/i.test(g.lead.paymentSource?.name || '')) &&
+          moneyLine(
+            g.lead.paymentSource?.name || 'Charges',
+            g.hasPayoutEdit ? Math.round((g.saleTotal - g.payout) * 100) / 100 : null,
+            'Charges cut from the payment (sale − received amount)'
+          )}
         <span className={`block ${g.profit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
           Profit{' '}
           <span className="whitespace-nowrap">
@@ -572,7 +586,10 @@ export default function OrderList({
         </span>
       </span>
     ) : (
-      <span className="text-slate-400">Cost {formatPKR(g.costTotal)}</span>
+      <span className="block leading-tight">
+        {moneyLine('Cost', g.costTotal)}
+        {g.deliveryCharge > 0 && moneyLine('DC', g.deliveryCharge, 'Delivery charge we paid for this order')}
+      </span>
     )
 
   const customerLine = (sale: Sale) =>
@@ -1040,8 +1057,8 @@ export default function OrderList({
                   <col className={compact ? 'w-[60px]' : 'w-[72px]'} />
                   {wideTable && <col className="w-[92px]" />}
                   <col />
-                  {!compact && <col className="w-[118px]" />}
-                  <col className={compact ? 'w-[96px]' : 'w-[108px]'} />
+                  {!compact && <col className="w-[100px]" />}
+                  <col className={compact ? 'w-[96px]' : 'w-[126px]'} />
                   <col className="w-[136px]" />
                   {!compact && <col className="w-[108px]" />}
                   <col className={compact ? 'w-[116px]' : 'w-[108px]'} />
@@ -1216,7 +1233,7 @@ export default function OrderList({
 
                         {/* WhatsApp: customer reply, last message, chat */}
                         {!compact && (
-                        <td className="px-2 py-2.5 align-middle" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-2 py-2.5 align-middle overflow-hidden" onClick={(e) => e.stopPropagation()}>
                           {waCell}
                         </td>
                         )}

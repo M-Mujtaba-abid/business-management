@@ -32,12 +32,12 @@ export function CustomerReplyBadge({ response, at }: { response?: CustomerRespon
   const when = at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''
   const styles = {
     PENDING: { cls: 'bg-amber-500/10 text-amber-700 border-amber-500/30', icon: <Hourglass className="h-3 w-3" />, text: 'Awaiting reply' },
-    CONFIRMED: { cls: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30', icon: <CheckCircle2 className="h-3 w-3" />, text: 'Customer confirmed' },
-    CANCELLED: { cls: 'bg-rose-600 text-white border-rose-600 animate-pulse', icon: <XCircle className="h-3 w-3" />, text: 'Customer cancelled' },
+    CONFIRMED: { cls: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30', icon: <CheckCircle2 className="h-3 w-3" />, text: 'Confirmed' },
+    CANCELLED: { cls: 'bg-rose-600 text-white border-rose-600 animate-pulse', icon: <XCircle className="h-3 w-3" />, text: 'Cancelled' },
   }[response]
   return (
     <span
-      title={when ? `Replied on WhatsApp · ${when}` : 'Waiting for the customer to reply 1 (confirm) or 2 (cancel)'}
+      title={when ? `Customer ${response === 'CONFIRMED' ? 'confirmed' : 'cancelled'} on WhatsApp · ${when}` : 'Waiting for the customer to reply 1 (confirm) or 2 (cancel)'}
       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 whitespace-nowrap ${styles.cls}`}
     >
       {styles.icon}

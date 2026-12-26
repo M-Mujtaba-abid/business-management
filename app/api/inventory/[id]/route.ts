@@ -81,3 +81,26 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     return NextResponse.json({ error: error.message || 'Could not save the item' }, { status: 500 })
   }
 }
+
+// DELETE → remove an item entered by mistake. Only when no stock was ever bought for it and nothing was
+// returned to a supplier (those carry who-paid money, which In hand and advances are built from):
+// otherwise archive it instead. Its stock log goes with it; old orders keep their own details.
+export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const item = await prisma.inventoryItem.findUnique({
+      where: { id: params.id },
+      select: { id: true, name: true, _count: { select: { purchases: true, returns: true } } },
+    })
+    if (!item) return NextResponse.json({ error: 'Item not found' }, { status: 404 })
+    if (item._count.purchases > 0 || item._count.returns > 0) {
+      return NextResponse.json(
+        { error: `"${item.name}" has stock purchases (money paid), so it cannot be deleted — that would change In hand. Archive it instead.` },
+        { status: 400 }
+      )
+    }
+    await prisma.inventoryItem.delete({ where: { id: item.id } })
+    return NextResponse.json({ deleted: item.id })
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Could not delete the item' }, { status: 500 })
+  }
+}

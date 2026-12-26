@@ -146,6 +146,7 @@ model Supplier {
   inventoryItems InventoryItem[]
   stockPurchases StockPurchase[]
   advances       SupplierAdvance[]
+  returns        SupplierReturn[]
 }
 
 model Category {
@@ -170,6 +171,7 @@ model Person {
   transfersOut MoneyTransfer[] @relation("TransferFrom")
   transfersIn  MoneyTransfer[] @relation("TransferTo")
   supplierAdvances SupplierAdvance[]
+  supplierReturns SupplierReturn[]
   expenses    Expense[]
   withdrawals Withdrawal[]
   users       User[]
@@ -595,6 +597,7 @@ model InventoryItem {
   purchases   StockPurchase[]
   logs        InventoryLog[]
   sales       Sale[]
+  returns     SupplierReturn[]
 
   @@index([active])
   @@index([name])
@@ -705,6 +708,40 @@ model SupplierAdvance {
 
   @@index([supplierId])
   @@index([personId, date])
+}
+
+// Stock given back to the supplier it was bought from. Marking it takes it out of stock at once (PENDING);
+// pressing Sent (when it is really sent) adds its value to that supplier's advance for the person who paid
+// (In hand does not change: that money already left when the stock was bought). Cancel puts the stock back.
+enum SupplierReturnStatus {
+  PENDING
+  SENT
+  CANCELLED
+}
+
+model SupplierReturn {
+  id         String               @id @default(cuid())
+  itemId     String
+  supplierId String
+  personId   String               // whose advance the value goes to (who paid for the stock)
+  quantity   Int
+  unitCost   Float
+  amount     Float
+  reason     String
+  status     SupplierReturnStatus @default(PENDING)
+  createdBy  String?
+  sentAt     DateTime?
+  sentBy     String?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  item       InventoryItem        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  supplier   Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  person     Person               @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([status])
+  @@index([supplierId, personId])
 }
 
 // Daraz Inbox: orders pulled from the Daraz Open API. They become real orders only when someone presses Add

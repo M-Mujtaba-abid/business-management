@@ -18,7 +18,11 @@ export async function GET(request: NextRequest) {
         ...(search ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
       },
       orderBy: { name: 'asc' },
-      include: { category: { select: { id: true, name: true } }, supplier: { select: { id: true, name: true } } },
+      include: {
+        category: { select: { id: true, name: true } },
+        supplier: { select: { id: true, name: true } },
+        _count: { select: { purchases: true, returns: true } }, // can it be deleted (no money attached)?
+      },
     })
     return NextResponse.json(items)
   } catch (error: any) {

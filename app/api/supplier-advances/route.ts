@@ -13,7 +13,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 //         withdrawals: [...profit withdrawals that can be turned into an advance] }
 export async function GET() {
   try {
-    const [balances, advances, used, withdrawals, suppliers, people] = await Promise.all([
+    const [balances, advances, used, withdrawals, suppliers, people, returns] = await Promise.all([
       advanceBalances(prisma),
       prisma.supplierAdvance.findMany({ orderBy: { date: 'desc' }, take: 100, include: { supplier: { select: { name: true } }, person: { select: { name: true } } } }),
       prisma.stockPayment.findMany({
@@ -31,6 +31,12 @@ export async function GET() {
       prisma.withdrawal.findMany({ where: { type: 'PROFIT' }, orderBy: { createdAt: 'desc' }, take: 30, include: { person: { select: { name: true } } } }),
       prisma.supplier.findMany({ select: { id: true, name: true } }),
       prisma.person.findMany({ select: { id: true, name: true } }),
+      prisma.supplierReturn.findMany({
+        where: { status: 'SENT' },
+        orderBy: { sentAt: 'desc' },
+        take: 100,
+        select: { id: true, personId: true, supplierId: true, amount: true, quantity: true, reason: true, sentAt: true, item: { select: { name: true } } },
+      }),
     ])
     const sup = new Map(suppliers.map((s) => [s.id, s.name]))
     const ppl = new Map(people.map((p) => [p.id, p.name]))
@@ -48,6 +54,15 @@ export async function GET() {
         amount: u.amount,
         date: u.createdAt,
         note: `${u.purchase.quantity} × ${u.purchase.item.name} @ Rs. ${Math.round(u.purchase.unitCost).toLocaleString('en-PK')}`,
+      })),
+      // stock sent back to the supplier: its value was added to the advance
+      returnLines: returns.map((r) => ({
+        id: r.id,
+        person: ppl.get(r.personId) || '?',
+        supplier: sup.get(r.supplierId) || '?',
+        amount: r.amount,
+        date: r.sentAt,
+        note: `${r.quantity} × ${r.item.name} sent back · ${r.reason}`,
       })),
       withdrawals,
     })

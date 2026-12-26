@@ -19,6 +19,8 @@ import {
   ArrowUpCircle,
   Archive,
   HandCoins,
+  Undo2,
+  Send,
 } from 'lucide-react'
 
 // Inventory page: our own stock. Add items, buy stock (who paid: from in hand or from savings),
@@ -40,6 +42,7 @@ interface Item {
   supplierId: string | null
   category: Option | null
   supplier: Option | null
+  _count?: { purchases: number; returns: number }
 }
 interface AdvBalance {
   supplierId: string
@@ -47,6 +50,7 @@ interface AdvBalance {
   personId: string
   person: string
   given: number
+  returned?: number
   used: number
   left: number
 }
@@ -628,6 +632,9 @@ const ACTION_TONE: Record<string, string> = {
   created: 'bg-slate-100 text-slate-600',
   edited: 'bg-slate-100 text-slate-600',
   archived: 'bg-slate-200 text-slate-700',
+  return_marked: 'bg-orange-100 text-orange-700',
+  return_sent: 'bg-indigo-100 text-indigo-700',
+  return_cancelled: 'bg-sky-100 text-sky-700',
 }
 const ACTION_WORD: Record<string, string> = {
   stock_in: 'Bought',
@@ -638,6 +645,258 @@ const ACTION_WORD: Record<string, string> = {
   created: 'Added',
   edited: 'Edited',
   archived: 'Archived',
+  return_marked: 'To supplier',
+  return_sent: 'Sent back',
+  return_cancelled: 'Return cancelled',
+}
+
+// ── Return stock to the supplier it was bought from ──
+interface ReturnOptions {
+  avgCost: number
+  stockQty: number
+  suppliers: { supplierId: string; supplier: string; lastUnitCost: number; payers: { personId: string; person: string; paid: number }[]; defaultPersonId: string | null }[]
+}
+function ReturnModal({ item, sups, people, onClose, onDone }: { item: Item; sups: Option[]; people: Option[]; onClose: () => void; onDone: () => void }) {
+  const [opts, setOpts] = useState<ReturnOptions | null>(null)
+  const [qty, setQty] = useState('')
+  const [supplierId, setSupplierId] = useState('')
+  const [personId, setPersonId] = useState('')
+  const [unitCost, setUnitCost] = useState(item.avgCost ? String(Math.round(item.avgCost * 100) / 100) : '')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    send(`/api/inventory/${item.id}/return`, 'GET')
+      .then((o: ReturnOptions) => {
+        setOpts(o)
+        const first = o.suppliers[0]
+        setSupplierId(first?.supplierId || item.supplierId || '')
+        setPersonId(first?.defaultPersonId || people[0]?.id || '')
+      })
+      .catch((e) => toast.error(e.message))
+  }, [item.id, item.supplierId, people])
+
+  const boughtFrom = opts?.suppliers.find((s) => s.supplierId === supplierId)
+  const pickSupplier = (id: string) => {
+    setSupplierId(id)
+    const s = opts?.suppliers.find((x) => x.supplierId === id)
+    if (s?.defaultPersonId) setPersonId(s.defaultPersonId)
+  }
+  const n = parseInt(qty, 10) || 0
+  const unit = parseFloat(unitCost) || 0
+  const supName = sups.find((s) => s.id === supplierId)?.name || 'the supplier'
+  const personName = people.find((p) => p.id === personId)?.name || '—'
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await send(`/api/inventory/${item.id}/return`, 'POST', { quantity: n, supplierId, personId, unitCost, reason })
+      toast.success('Return saved. Press "Sent" in Returns when it is sent.')
+      onDone()
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title={`Return to supplier · ${item.name}`} onClose={onClose}>
+      {!opts ? (
+        <div className="flex justify-center py-6 text-slate-400">
+          <Loader2 className="h-5 w-5 animate-spin" />
+        </div>
+      ) : (
+        <form onSubmit={save} className="space-y-3">
+          <p className="text-xs text-slate-500">
+            It leaves stock now. When you really send it, press <b>Sent</b> in the <b>Returns</b> tab: then its value is added to the supplier&apos;s advance.
+            In stock now: <b>{item.stockQty}</b>
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className={label}>Supplier (bought from) *</label>
+              <select value={supplierId} onChange={(e) => pickSupplier(e.target.value)} className={input}>
+                <option value="">Supplier…</option>
+                {opts.suppliers.length > 0 && (
+                  <optgroup label="Bought from">
+                    {opts.suppliers.map((s) => (
+                      <option key={s.supplierId} value={s.supplierId}>
+                        {s.supplier}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Other suppliers">
+                  {sups
+                    .filter((s) => !opts.suppliers.some((x) => x.supplierId === s.id))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label className={label}>Advance of (who paid) *</label>
+              <select value={personId} onChange={(e) => setPersonId(e.target.value)} className={input}>
+                {people.map((p) => {
+                  const paid = boughtFrom?.payers.find((x) => x.personId === p.id)
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {paid ? ` (paid ${rs(paid.paid)})` : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+            <div>
+              <label className={label}>How many *</label>
+              <input autoFocus type="number" min="1" max={item.stockQty} value={qty} onChange={(e) => setQty(e.target.value)} className={input} />
+            </div>
+            <div>
+              <label className={label}>Price per piece</label>
+              <input type="number" min="0" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className={input} />
+              <div className="mt-0.5 text-[10px] text-slate-400">
+                avg cost {rs(opts.avgCost)}
+                {boughtFrom && (
+                  <>
+                    {' · '}
+                    <button type="button" onClick={() => setUnitCost(String(boughtFrom.lastUnitCost))} className="underline hover:text-teal-700">
+                      last buy {rs(boughtFrom.lastUnitCost)}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className={label}>Reason *</label>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="damaged / wrong item / not selling…" className={input} />
+          </div>
+          {n > 0 && supplierId && (
+            <p className="rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-800">
+              Stock after: <b>{item.stockQty - n}</b> · On Sent: <b>{rs(n * unit)}</b> added to <b>{personName}</b>&apos;s advance with <b>{supName}</b>
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || n <= 0 || n > item.stockQty || !supplierId || !personId || !reason.trim()}
+              className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold disabled:opacity-50"
+            >
+              {busy ? 'Saving…' : 'Mark for return'}
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
+// ── Returns to suppliers: Pending (press Sent when really sent) / Sent / Cancelled ──
+interface ReturnRow {
+  id: string
+  quantity: number
+  unitCost: number
+  amount: number
+  reason: string
+  status: 'PENDING' | 'SENT' | 'CANCELLED'
+  createdBy: string | null
+  sentAt: string | null
+  sentBy: string | null
+  createdAt: string
+  item: Option
+  supplier: Option
+  person: Option
+}
+function ReturnsList({ onChanged }: { onChanged: () => void }) {
+  const [rows, setRows] = useState<ReturnRow[] | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const load = useCallback(() => {
+    send('/api/supplier-returns', 'GET')
+      .then(setRows)
+      .catch((e) => toast.error(e.message))
+  }, [])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const act = async (r: ReturnRow, action: 'sent' | 'cancel') => {
+    const q =
+      action === 'sent'
+        ? `Sent ${r.quantity} × ${r.item.name} to ${r.supplier.name}?\n\n${rs(r.amount)} will be added to ${r.person.name}'s advance with ${r.supplier.name}.`
+        : `Cancel this return? ${r.quantity} × ${r.item.name} will come back in stock.`
+    if (!confirm(q)) return
+    setBusyId(r.id)
+    try {
+      await send(`/api/supplier-returns/${r.id}`, 'PATCH', { action })
+      toast.success(action === 'sent' ? `Sent · ${rs(r.amount)} added to advance` : 'Return cancelled, stock is back')
+      load()
+      onChanged()
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+  const when = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const tone = { PENDING: 'bg-orange-100 text-orange-700', SENT: 'bg-indigo-100 text-indigo-700', CANCELLED: 'bg-slate-100 text-slate-500' }
+  const word = { PENDING: 'To send', SENT: 'Sent', CANCELLED: 'Cancelled' }
+
+  if (!rows)
+    return (
+      <div className="flex justify-center py-8 text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    )
+  if (!rows.length) return <p className="py-8 text-center text-sm text-slate-500">No returns yet. Use the return button on an item.</p>
+  return (
+    <ul className="divide-y divide-slate-100">
+      {rows.map((r) => (
+        <li key={r.id} className={`flex flex-wrap items-center gap-3 py-2.5 ${r.status === 'CANCELLED' ? 'opacity-60' : ''}`}>
+          <span className={`h-fit shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone[r.status]}`}>{word[r.status]}</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] text-slate-800">
+              <b>
+                {r.quantity} × {r.item.name}
+              </b>{' '}
+              → {r.supplier.name} · <span className="font-mono">{rs(r.amount)}</span> to {r.person.name}&apos;s advance
+            </div>
+            <div className="text-[11px] text-slate-500">Reason: {r.reason}</div>
+            <div className="text-[11px] text-slate-400">
+              marked {when(r.createdAt)}
+              {r.createdBy ? ` by ${r.createdBy}` : ''}
+              {r.sentAt ? ` · sent ${when(r.sentAt)}${r.sentBy ? ` by ${r.sentBy}` : ''}` : ''}
+            </div>
+          </div>
+          {r.status === 'PENDING' && (
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => act(r, 'sent')}
+                disabled={busyId === r.id}
+                className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" /> Sent
+              </button>
+              <button
+                onClick={() => act(r, 'cancel')}
+                disabled={busyId === r.id}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function MovementList({ itemId, showItem }: { itemId?: string; showItem?: boolean }) {
@@ -715,6 +974,7 @@ interface AdvData {
   balances: AdvBalance[]
   advances: { id: string; supplierId: string; personId: string; amount: number; date: string; note: string | null; supplier: Option; person: Option }[]
   usedLines: { id: string; person: string; supplier: string; amount: number; date: string; note: string }[]
+  returnLines?: { id: string; person: string; supplier: string; amount: number; date: string; note: string }[]
   withdrawals: { id: string; personId: string; amount: number; reason: string | null; createdAt: string; person: Option }[]
 }
 function AdvancesModal({ sups, people, onClose, onChanged }: { sups: Option[]; people: Option[]; onClose: () => void; onChanged: () => void }) {
@@ -778,6 +1038,7 @@ function AdvancesModal({ sups, people, onClose, onChanged }: { sups: Option[]; p
     ? [
         ...data.advances.map((a) => ({ id: a.id, del: true, date: a.date, text: `${a.person.name} gave ${a.supplier.name}`, note: a.note || '', amount: a.amount })),
         ...data.usedLines.map((u) => ({ id: u.id, del: false, date: u.date, text: `Stock received from ${u.supplier} (advance of ${u.person})`, note: u.note, amount: -u.amount })),
+        ...(data.returnLines || []).map((r) => ({ id: `ret:${r.id}`, del: false, date: r.date, text: `Stock sent back to ${r.supplier} (advance of ${r.person})`, note: r.note, amount: r.amount })),
       ].sort((a, b) => +new Date(b.date) - +new Date(a.date))
     : []
 
@@ -804,7 +1065,8 @@ function AdvancesModal({ sups, people, onClose, onChanged }: { sups: Option[]; p
                   </div>
                   <div className="mt-1 font-mono text-lg font-black text-slate-900">{rs(b.left)} left</div>
                   <div className="text-[11px] text-slate-500">
-                    given {rs(b.given)} · stock received {rs(b.used)}
+                    given {rs(b.given)}
+                    {b.returned ? ` · sent back ${rs(b.returned)}` : ''} · stock received {rs(b.used)}
                   </div>
                 </div>
               ))}
@@ -931,9 +1193,25 @@ export default function InventoryPage() {
   const [advances, setAdvances] = useState<AdvBalance[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [tab, setTab] = useState<'items' | 'log'>('items')
+  const [tab, setTab] = useState<'items' | 'returns' | 'log'>('items')
   const [showArchived, setShowArchived] = useState(false)
-  const [modal, setModal] = useState<{ kind: 'add' | 'buy' | 'adjust' | 'edit' | 'history' | 'advances'; item?: Item } | null>(null)
+  const [modal, setModal] = useState<{ kind: 'add' | 'buy' | 'adjust' | 'edit' | 'history' | 'advances' | 'return'; item?: Item } | null>(null)
+
+  // Delete an item entered by mistake: only when no stock was bought for it (no money attached)
+  const removeItem = async (i: Item) => {
+    if ((i._count?.purchases || 0) > 0 || (i._count?.returns || 0) > 0) {
+      toast.error(`"${i.name}" has stock purchases (money paid), so it cannot be deleted. Archive it instead (Edit → Archive).`)
+      return
+    }
+    if (!confirm(`Delete "${i.name}"? Its stock history is deleted too. This cannot be undone.`)) return
+    try {
+      await send(`/api/inventory/${i.id}`, 'DELETE')
+      toast.success('Item deleted')
+      load()
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1007,13 +1285,13 @@ export default function InventoryPage() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm">
         <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-2">
           <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit">
-            {(['items', 'log'] as const).map((t) => (
+            {(['items', 'returns', 'log'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
               >
-                {t === 'items' ? 'Items' : 'All stock movements'}
+                {t === 'items' ? 'Items' : t === 'returns' ? 'Returns to supplier' : 'All stock movements'}
               </button>
             ))}
           </div>
@@ -1053,6 +1331,10 @@ export default function InventoryPage() {
         {tab === 'log' ? (
           <div className="px-4 py-2">
             <MovementList showItem />
+          </div>
+        ) : tab === 'returns' ? (
+          <div className="px-4 py-2">
+            <ReturnsList onChanged={load} />
           </div>
         ) : (
           <>
@@ -1105,6 +1387,14 @@ export default function InventoryPage() {
                             >
                               <ShoppingBag className="h-3.5 w-3.5" /> Buy stock
                             </button>
+                            <button
+                              onClick={() => setModal({ kind: 'return', item: i })}
+                              disabled={i.stockQty <= 0}
+                              title="Return to supplier"
+                              className="rounded-lg border border-orange-200 bg-orange-50 p-1.5 text-orange-600 hover:bg-orange-100 disabled:opacity-40"
+                            >
+                              <Undo2 className="h-3.5 w-3.5" />
+                            </button>
                             <button onClick={() => setModal({ kind: 'adjust', item: i })} title="Correct the count" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:text-amber-700">
                               <SlidersHorizontal className="h-3.5 w-3.5" />
                             </button>
@@ -1113,6 +1403,13 @@ export default function InventoryPage() {
                             </button>
                             <button onClick={() => setModal({ kind: 'history', item: i })} title="Stock history" className="rounded-lg border border-violet-200 bg-violet-50 p-1.5 text-violet-600 hover:bg-violet-100">
                               <History className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => removeItem(i)}
+                              title={(i._count?.purchases || 0) > 0 ? 'Has purchases: archive it instead' : 'Delete item'}
+                              className={`rounded-lg border border-slate-200 p-1.5 ${(i._count?.purchases || 0) > 0 ? 'text-slate-300' : 'text-slate-500 hover:text-rose-600'}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </td>
@@ -1129,6 +1426,7 @@ export default function InventoryPage() {
       {modal?.kind === 'add' && <AddItemModal cats={cats} sups={sups} people={people} advances={advances} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'buy' && modal.item && <BuyModal item={modal.item} sups={sups} people={people} advances={advances} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'advances' && <AdvancesModal sups={sups} people={people} onClose={() => setModal(null)} onChanged={load} />}
+      {modal?.kind === 'return' && modal.item && <ReturnModal item={modal.item} sups={sups} people={people} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'adjust' && modal.item && <AdjustModal item={modal.item} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'edit' && modal.item && <EditModal item={modal.item} cats={cats} sups={sups} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'history' && modal.item && (
